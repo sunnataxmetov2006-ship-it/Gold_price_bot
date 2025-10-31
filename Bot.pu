@@ -1,0 +1,51 @@
+import telebot
+import requests
+from datetime import datetime
+import pytz
+import os
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+bot = telebot.TeleBot(BOT_TOKEN)
+
+def get_gold_price_usd_per_gram():
+    r = requests.get("https://data-asg.goldprice.org/dbXRates/USD")
+    data = r.json()
+    price_per_oz = data["items"][0]["xauPrice"]
+    return price_per_oz / 31.1035
+
+def get_usd_to_uzs():
+    r = requests.get("https://cbu.uz/uz/arkhiv-kursov-valyut/json/USD/")
+    data = r.json()
+    return float(data[0]["Rate"])
+
+def get_price_message():
+    gold_usd = get_gold_price_usd_per_gram()
+    usd_to_uzs = get_usd_to_uzs()
+    gold_585_usd = gold_usd * 0.585
+    gold_585_uzs = gold_585_usd * usd_to_uzs
+    final_price = gold_585_uzs - 35000
+
+    tz = pytz.timezone("Asia/Samarkand")
+    now = datetime.now(tz).strftime("%d.%m.%Y %H:%M")
+
+    return (
+        f"🟡 Цена золота 585 пробы ({now})\n\n"
+        f"Спотовая цена: ${gold_usd:.2f}/г\n"
+        f"Курс: {usd_to_uzs:,.0f} сум / $\n\n"
+        f"💰 Цена 585 пробы: {gold_585_uzs:,.0f} сум/г\n"
+        f"После вычета 35 000 сум: {final_price:,.0f} сум/г"
+    )
+
+@bot.message_handler(commands=['start'])
+def start(message):
+    markup = telebot.types.ReplyKeyboardMarkup(resize_keyboard=True)
+    btn = telebot.types.KeyboardButton("💰 Цена золота 585")
+    markup.add(btn)
+    bot.send_message(message.chat.id, "👋 Привет! Нажми кнопку ниже, чтобы узнать цену золота:", reply_markup=markup)
+
+@bot.message_handler(func=lambda msg: msg.text == "💰 Цена золота 585")
+def send_price(message):
+    bot.send_message(message.chat.id, get_price_message())
+
+print("✅ Бот запущен!")
+bot.polling(none_stop=True)
